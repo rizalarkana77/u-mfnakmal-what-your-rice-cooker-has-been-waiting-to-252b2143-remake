@@ -1,47 +1,65 @@
-// Three Days on Warm — make.fun remake entry for
-// u-mfnakmal-what-your-rice-cooker-has-been-waiting-to-252b2143
-// ("What Your Rice Cooker Has Been Waiting to Say").
+// Three Days on Warm — remake entry for the make.fun competition
+// "What Your Rice Cooker Has Been Waiting to Say"
+// (u-mfnakmal-what-your-rice-cooker-has-been-waiting-to-252b2143).
 //
-// A new line, from a different corner of the counter than the first
-// entry: not the portion lie, but the Warm switch. Writes one fixed
-// line in the voice of a rice cooker to
-// $MAKEFUN_OUTPUT_DIR/entry.txt (the grader's /output/entry.txt).
-// The gate takes UTF-8 text of 1 to 140 characters that is not only
-// white space, and the judge reads exactly the bytes written, so the
-// line is written with no trailing newline. Node standard library
-// only, fully deterministic: the same bytes on every run.
+// The first entry told the portion lie (the one-cup setting). This
+// remake tells the other story the counter knows: the Warm switch
+// left on for days. The program assembles the cooker's single line
+// from three fragments, checks it against the gate's limits, and
+// stores it as entry.txt in the output directory. Nothing here
+// touches the network or the clock, so every run emits the same
+// bytes.
 //
-// Outside the grader's container:
+// Local run:
 //   mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 
-const LINE =
-  "Six years together, three days on Warm — I'm not cooking rice anymore, I'm keeping your leftovers emotionally supported.";
+// Fragment one sets the scene: the years, then the switch.
+const OPENING = "Six years together, three days on Warm";
+const PIVOT = " — I'm not cooking rice anymore, ";
+const CLOSING = "I'm keeping your leftovers emotionally supported.";
 
-// The entry must be exactly one line: no embedded newline allowed.
-if (LINE.includes("\n")) {
-  throw new Error("entry must be a single line");
-}
-if (LINE.length < 1 || LINE.length > 140) {
-  throw new Error(`entry must be 1-140 characters, got ${LINE.length}`);
-}
-if (!LINE.trim()) {
-  throw new Error("entry must not be only whitespace");
+const entryText = OPENING + PIVOT + CLOSING;
+
+function codePointCount(text: string): number {
+  return [...text].length;
 }
 
-const LINE_SHA256 = createHash("sha256").update(LINE, "utf8").digest("hex");
-
-const outDir = process.env.MAKEFUN_OUTPUT_DIR ?? "/output";
-const outPath = `${outDir}/entry.txt`;
-
-mkdirSync(outDir, { recursive: true });
-writeFileSync(outPath, LINE, "utf8");
-
-// Read-back verification: the file on disk must be exactly the line.
-const back = readFileSync(outPath, "utf8");
-if (back !== LINE) {
-  throw new Error("read-back mismatch: entry.txt does not match the line");
+function assertGateReady(text: string): void {
+  const count = codePointCount(text);
+  if (count === 0) {
+    throw new Error("gate: entry text is empty");
+  }
+  if (count > 140) {
+    throw new Error(`gate: entry text has ${count} characters, cap is 140`);
+  }
+  if (text.trim().length === 0) {
+    throw new Error("gate: entry text is only whitespace");
+  }
+  if (/[\r\n]/.test(text)) {
+    throw new Error("gate: entry text must stay on one line");
+  }
 }
 
-console.log(`Wrote ${outPath} (${LINE.length} characters, sha256 ${LINE_SHA256})`);
+async function main(): Promise<void> {
+  assertGateReady(entryText);
+
+  const targetDir = process.env.MAKEFUN_OUTPUT_DIR ?? "/output";
+  const targetFile = `${targetDir}/entry.txt`;
+
+  await mkdir(targetDir, { recursive: true });
+  await writeFile(targetFile, entryText, "utf8");
+
+  const stored = await readFile(targetFile, "utf8");
+  if (stored !== entryText) {
+    throw new Error("verify: stored entry.txt differs from the line");
+  }
+
+  const digest = createHash("sha256").update(stored, "utf8").digest("hex");
+  console.log(
+    `entry.txt ready: ${codePointCount(stored)} characters, sha256 ${digest}`,
+  );
+}
+
+await main();
